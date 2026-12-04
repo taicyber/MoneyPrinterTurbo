@@ -283,6 +283,7 @@
 - [x] [Modelflare](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=moneyprinterturbo) で Seedance、Wan、Kling、MiniMax H3、HappyHorse を使った動画素材の生成に対応。
 - [x] 非同期の [MuAPI](https://muapi.ai) を使い、テキストから 3〜12 秒のクリップを生成できます。エンドポイント、画面比率、解像度、ポーリングを設定できます
 - [x] [useapi.net](https://useapi.net/docs/api-google-flow-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration) を使い、お持ちのアカウントで動画や画像を生成できます。Google AI では、Google Flow または [Google Vids](https://useapi.net/docs/api-google-vids-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration) で Veo 3.1 と Gemini Omni Flash の動画を、Google Flow で Nano Banana の画像を生成できます。有料プランでは 10 秒以内の動画を無料で 1080p にアップスケールできます。[Kling](https://useapi.net/docs/api-kling-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration) での動画・画像生成と、[Dreamina](https://useapi.net/docs/api-dreamina-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration) での Seedance 動画生成にも対応しています
+- [x] [ClipCloud](https://clipcloud.cliplabs.top/) でスクリプトの各セグメントに AI 画像を 1 枚ずつ生成可能（35 種類のスタイル、キーごとに 1 日 25 枚まで無料、その後は 1 枚 $0.0005 から）
 - [x] [OpenAI 互換の画像生成](https://platform.openai.com/docs/guides/image-generation)サービス、独自の画像ゲートウェイ、同梱の[ローカル SDXL 画像サーバー](docs/local-image-server/README.md) を接続可能。ローカル画像と生成画像は静止または緩やかなズームを選択可能
 - [x] [OpenAI - Codex の画像生成](docs/codex-provider.md) に対応し、ChatGPT ログインを共有しながら画像用モデルを個別に選択可能。アカウントと選択したモデルに画像生成の利用権限が必要
 - [x] クリップの長さ、再生速度、トランジションを調整し、クロップまたは黒帯付き表示、ランダムまたは順番どおりの素材配置を選択可能
