@@ -745,6 +745,19 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(impact_relay.requires_api_key)
         self.assertEqual(impact_relay.api_key_url, "https://impact-relay.com/api-keys")
         self.assertEqual(impact_relay.model_docs_url, "https://impact-relay.com/models")
+        inference_net = get_llm_provider("inference_net")
+        self.assertEqual(inference_net.default_model, "deepseek-v4.1-flash")
+        self.assertEqual(
+            inference_net.default_base_url, "https://api.inference.net/v1"
+        )
+        self.assertEqual(inference_net.adapter, "openai_compatible")
+        self.assertTrue(inference_net.requires_api_key)
+        self.assertEqual(
+            inference_net.api_key_url, "https://inference.net/dashboard/api-keys"
+        )
+        self.assertEqual(
+            inference_net.model_docs_url, "https://inference.net/models"
+        )
         iflytek = get_llm_provider("iflytek")
         self.assertEqual(iflytek.default_model, "spark-x2.5")
         self.assertEqual(
@@ -841,6 +854,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "llmtr",
                 "worldrouter",
                 "impact_relay",
+                "inference_net",
                 "ollama",
                 "claude_code",
                 "oneapi",
