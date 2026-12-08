@@ -683,6 +683,14 @@ LLM_PROVIDER_REGISTRY = (
         default_base_url="https://api.impact-relay.com/v1",
         model_docs_url="https://impact-relay.com/models",
     ),
+    LLMProviderSpec(
+        "infer",
+        "Infer",
+        api_key_url="https://infer.flow7.org/app#/keys",
+        default_model="infer/gpt-6.2-sol:low-cost",
+        default_base_url="https://infer.flow7.org/v1",
+        model_docs_url="https://infer.flow7.org/models",
+    ),
     # 本地部署与通用网关
     LLMProviderSpec(
         "ollama",
