@@ -51,6 +51,7 @@ from app.services import material_upload as material_upload_service
 from app.services import (
     aigei,
     cache_manager,
+    custom_video,
     llm,
     loomloom,
     material,
@@ -61,6 +62,7 @@ from app.services import (
     jalapeno_video,
     modelflare_video,
     ofox,
+    runway_video,
     subtitle,
     useapi,
     video,
@@ -153,6 +155,7 @@ VIDEO_SOURCE_GROUPS = {
         "modelflare",
         "hiapi",
         "jalapeno",
+        "runway",
         "wavespeed",
         "muapi",
         "useapi",
@@ -789,6 +792,7 @@ def _initialize_session_state():
         "infistar_confirm_charge": False,
         "modelflare_confirm_charge": False,
         "hiapi_confirm_charge": False,
+        "runway_confirm_charge": False,
         "jalapeno_confirm_charge": False,
         "ofox_confirm_charge": False,
         "metaso_minimax_confirm_charge": False,
@@ -3469,6 +3473,7 @@ def _material_provider_labels():
         "modelflare": tr("Modelflare AI Video"),
         "hiapi": tr("HiAPI AI Video"),
         "jalapeno": tr("Jalapeno Cloud AI Video"),
+        "runway": tr("Runway AI Video"),
         "wavespeed": tr("WaveSpeed AI Video"),
         "muapi": tr("MuAPI AI Video"),
         "useapi": tr("useapi.net AI Video"),
@@ -4009,6 +4014,23 @@ def _render_material_provider_settings(provider):
             "volcengine_seedance_base_url",
             seedance_base_url.strip() or volcengine_seedance.DEFAULT_BASE_URL,
         )
+    elif provider == "runway":
+        st.markdown(f"**{tr('Runway AI Video')}**")
+        st.caption(tr("Runway AI Video Help"))
+        runway_api_key = st.text_input(
+            tr("Runway API Key"),
+            value=str(app_settings.get("runway_api_key", "") or "").strip(),
+            type="password",
+            key="runway_api_key_input",
+            on_change=_save_settings_change,
+            args=(
+                "app",
+                "runway_api_key",
+                "runway_api_key_input",
+                lambda value: value.strip(),
+            ),
+        )
+        _set_runtime_config("app", "runway_api_key", runway_api_key.strip())
     elif provider == "infistar":
         st.markdown(f"**{tr('Infistar AI Video')}**")
         st.caption(tr("Infistar Video Key Help"))
@@ -6230,6 +6252,11 @@ def _render_video_settings(panel, params):
                 (tr("Sequential"), "sequential"),
                 (tr("Random"), "random"),
             ]
+            custom_video_endpoints = _load_custom_video_endpoints()
+            custom_video_labels = {
+                endpoint.source_key: f"Custom: {endpoint.name}"
+                for endpoint in custom_video_endpoints
+            }
             saved_video_source_name = str(
                 config.snapshot_config_with_pending(config.app).get("video_source", "pexels")
                 or "pexels"
@@ -6238,17 +6265,24 @@ def _render_video_settings(panel, params):
                 tr("Video Source"),
                 groups=(
                     (tr("Stock Video"), VIDEO_SOURCE_GROUPS["stock_video"]),
-                    (tr("AI Video"), VIDEO_SOURCE_GROUPS["ai_video"]),
+                    (
+                        tr("AI Video"),
+                        VIDEO_SOURCE_GROUPS["ai_video"]
+                        + tuple(endpoint.source_key for endpoint in custom_video_endpoints),
+                    ),
                     (tr("AI Image"), VIDEO_SOURCE_GROUPS["ai_image"]),
                     (tr("Local Material"), VIDEO_SOURCE_GROUPS["local"]),
                 ),
                 default_value=saved_video_source_name,
                 key="video_source_select",
-                format_func=_material_provider_labels().get,
+                format_func=lambda source: (
+                    custom_video_labels.get(source) or _material_provider_labels().get(source)
+                ),
                 settings_label=tr("Configure Material Sources"),
                 on_settings=_open_material_settings_dialog,
             )
             _set_runtime_config("app", "video_source", params.video_source)
+            _render_custom_video_endpoint_editor()
 
             if params.video_source == "aigei":
                 if utils.has_only_latin_letters(params.video_terms):
@@ -6306,6 +6340,8 @@ def _render_video_settings(panel, params):
                 st.caption(tr("WaveSpeed AI Video Help"))
             if params.video_source == "volcengine_seedance":
                 st.caption(tr("Volcano Engine Seedance Help"))
+            if params.video_source == "runway":
+                st.caption(tr("Runway AI Video Help"))
             if params.video_source == "ofox":
                 st.caption(f"[OfoxAI]({OFOX_REFERRAL_URL}) · {tr('OFox AI Video Help')}")
             if params.video_source == "metaso_minimax":
@@ -6640,6 +6676,9 @@ def _render_video_settings(panel, params):
             if params.video_source == "infistar":
                 st.warning(tr("Infistar Video Billing Notice"))
                 st.checkbox(tr("Confirm Infistar Charge"), key="infistar_confirm_charge")
+            if params.video_source == "runway":
+                st.warning(tr("Runway Video Billing Notice"))
+                st.checkbox(tr("Confirm Runway Charge"), key="runway_confirm_charge")
             if params.video_source == "jalapeno":
                 _sync_jalapeno_charge_confirmation(params)
                 st.warning(tr("Jalapeno Cloud Video Billing Notice"))
@@ -6969,6 +7008,64 @@ def _render_modelflare_charge_confirmation(params):
         st.session_state["modelflare_charge_scope"] = scope
     st.warning(tr("Modelflare Video Billing Notice"))
     st.checkbox(tr("Confirm Modelflare Charge"), key="modelflare_confirm_charge")
+
+
+def _load_custom_video_endpoints() -> list:
+    try:
+        return custom_video.parse_endpoints(config._cfg.get("custom_video_endpoints", []))
+    except custom_video.CustomVideoConfigError as exc:
+        st.warning(str(exc))
+        return []
+
+
+_CUSTOM_VIDEO_ENDPOINT_FIELDS = ("name", "base_url", "api_key", "model", "format")
+
+
+def _render_custom_video_endpoint_editor():
+    """在视频设置中维护自定义视频接口列表，保存前经 parse_endpoints 校验。"""
+    saved = config._cfg.get("custom_video_endpoints", []) or []
+    rows = [
+        {field: str(item.get(field, "") or "") for field in _CUSTOM_VIDEO_ENDPOINT_FIELDS}
+        for item in saved
+        if isinstance(item, Mapping)
+    ]
+    blank_row = dict.fromkeys(_CUSTOM_VIDEO_ENDPOINT_FIELDS, "")
+    with st.expander(tr("Custom Video Endpoints")):
+        st.caption(tr("Custom Video Endpoints Help"))
+        edited = st.data_editor(
+            rows or [blank_row],
+            num_rows="dynamic",
+            key="custom_video_endpoints_editor",
+            hide_index=True,
+            column_config={
+                "name": st.column_config.TextColumn(tr("Custom Video Endpoint Name")),
+                "base_url": st.column_config.TextColumn(tr("Custom Video Endpoint Base URL")),
+                "api_key": st.column_config.TextColumn(tr("Custom Video Endpoint API Key")),
+                "model": st.column_config.TextColumn(tr("Custom Video Endpoint Model")),
+                "format": st.column_config.SelectboxColumn(
+                    tr("Custom Video Endpoint Format"),
+                    options=list(custom_video.SUPPORTED_FORMATS),
+                ),
+            },
+        )
+        if st.button(tr("Save Custom Video Endpoints"), key="save_custom_video_endpoints"):
+            cleaned = []
+            for record in edited:
+                values = {
+                    field: str(record.get(field) or "").strip()
+                    for field in _CUSTOM_VIDEO_ENDPOINT_FIELDS
+                }
+                if any(values.values()):
+                    cleaned.append(values)
+            try:
+                custom_video.parse_endpoints(cleaned)
+            except custom_video.CustomVideoConfigError as exc:
+                st.error(str(exc))
+                return
+            config.update_config_nonblocking(config._cfg, "custom_video_endpoints", cleaned)
+            _save_runtime_config()
+            st.rerun()
+
 
 
 def _render_ofox_video_settings(params):
@@ -9548,7 +9645,10 @@ def _render_generation_controls(
             voxcpm_prompt_audio = _get_voxcpm_effective_prompt_audio()
             voxcpm_prompt_text = _get_voxcpm_prompt_text()
 
-        if not any(params.video_source in sources for sources in VIDEO_SOURCE_GROUPS.values()):
+        if not (
+            any(params.video_source in sources for sources in VIDEO_SOURCE_GROUPS.values())
+            or params.video_source.startswith("custom:")
+        ):
             _remove_active_generation_task(task_id)
             st.error(tr("Please Select a Valid Video Source"))
             st.stop()
@@ -9676,6 +9776,18 @@ def _render_generation_controls(
                 st.error(str(exc))
                 st.stop()
 
+        if params.video_source == "runway":
+            if not runway_video.is_enabled(
+                config.snapshot_config_with_pending(config.app)
+            ):
+                _remove_active_generation_task(task_id)
+                st.error(tr("Please Enter the Runway API Key"))
+                st.stop()
+            if not st.session_state.get("runway_confirm_charge", False):
+                _remove_active_generation_task(task_id)
+                st.error(tr("Confirm Runway Charge Required"))
+                st.stop()
+
         if params.video_source == "ofox" and not (
             ofox.is_enabled(config.snapshot_config_with_pending(config.app))
         ):
@@ -9688,6 +9800,13 @@ def _render_generation_controls(
         ):
             _remove_active_generation_task(task_id)
             st.error(tr("Confirm OFox Charge Required"))
+            st.stop()
+
+        if params.video_source.startswith("custom:") and params.video_source.split(":", 1)[1] not in {
+            endpoint.name for endpoint in _load_custom_video_endpoints()
+        }:
+            _remove_active_generation_task(task_id)
+            st.error(f"Custom video endpoint {params.video_source!r} is not configured.")
             st.stop()
 
         if params.video_source == "metaso_minimax" and not (

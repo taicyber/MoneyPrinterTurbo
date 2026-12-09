@@ -29,6 +29,7 @@ from app.models.schema import ImageMotion, MaterialInfo, VideoAspect, VideoConca
 from app.services import (
     aigei,
     codex_image,
+    custom_video,
     generation_progress,
     infistar_video,
     hiapi_video,
@@ -39,6 +40,7 @@ from app.services import (
     modelflare_video,
     muapi,
     ofox,
+    runway_video,
     task_artifacts,
     useapi,
     video,
@@ -2708,6 +2710,29 @@ def download_videos(
             source=source,
             endpoint_snapshot=jalapeno_video_endpoint,
         )
+    if source == "runway":
+        # Runway 文生视频会创建异步付费任务，与其它生成源相同：逐段提交，
+        # 凑够配音时长即停止。
+        return _download_videos_runway_on_demand(
+            task_id=task_id,
+            search_terms=search_terms,
+            video_aspect=video_aspect,
+            audio_duration=audio_duration,
+            max_clip_duration=max_clip_duration,
+            material_directory=material_directory,
+        )
+    if source.startswith("custom:"):
+        # Same on-demand paid semantics as ofox: one remote job per segment,
+        # stop as soon as the narration is covered.
+        return _download_videos_custom_on_demand(
+            task_id=task_id,
+            endpoint_name=source.split(":", 1)[1],
+            search_terms=search_terms,
+            video_aspect=video_aspect,
+            audio_duration=audio_duration,
+            max_clip_duration=max_clip_duration,
+            material_directory=material_directory,
+        )
     if source == "ofox":
         # 与 WaveSpeed/方舟相同的按需付费语义：OFox 网关的 /v1/videos 会创建
         # 异步付费任务，必须逐段生成、凑够所需时长立即停止；产物地址是会过
@@ -3136,6 +3161,130 @@ def _download_videos_seedance_on_demand(
     logger.success(
         f"generated and downloaded {len(video_paths)} {source} videos"
     )
+    _persist_material_sources(task_id, material_sources)
+    return video_paths
+
+
+def _resolve_custom_endpoint(endpoint_name: str) -> custom_video.CustomVideoEndpoint:
+    endpoints = custom_video.parse_endpoints(
+        config._cfg.get("custom_video_endpoints", [])
+    )
+    for endpoint in endpoints:
+        if endpoint.name == endpoint_name:
+            return endpoint
+    raise custom_video.CustomVideoConfigError(
+        f"custom video endpoint {endpoint_name!r} is not configured"
+    )
+
+
+def _download_videos_custom_on_demand(
+    *,
+    task_id: str,
+    endpoint_name: str,
+    search_terms: List[str],
+    video_aspect: VideoAspect,
+    audio_duration: float,
+    max_clip_duration: int,
+    material_directory: str,
+) -> List[str]:
+    """Generate one clip per segment through a custom endpoint, stopping once audio is covered."""
+    video_paths: List[str] = []
+    material_sources: list[dict[str, Any]] = []
+    required_duration = float(audio_duration)
+    if not math.isfinite(required_duration) or required_duration <= 0:
+        _persist_material_sources(task_id, material_sources)
+        return video_paths
+
+    endpoint = _resolve_custom_endpoint(endpoint_name)
+    clip_duration = max(int(max_clip_duration), 1)
+    total_duration = 0.0
+    for search_term in search_terms:
+        term = str(search_term or "").strip()
+        if not term:
+            continue
+        try:
+            url = custom_video.generate_video(
+                endpoint,
+                prompt=term,
+                duration=clip_duration,
+                aspect_ratio=video_aspect.value,
+            )
+        except custom_video.CustomVideoError as exc:
+            logger.error(f"custom video generation failed: endpoint={endpoint_name}, detail={exc}")
+            _persist_material_sources(task_id, material_sources)
+            raise
+
+        saved_path = _save_generated_video_with_retry(url, material_directory, "custom")
+        if not saved_path:
+            _persist_material_sources(task_id, material_sources)
+            raise custom_video.CustomVideoError(
+                f"generated video could not be downloaded: endpoint={endpoint_name}"
+            )
+        video_paths.append(saved_path)
+        material_sources.append(
+            {
+                "provider": f"custom:{endpoint_name}",
+                "search_term": term,
+                "saved_path": saved_path,
+            }
+        )
+        total_duration += clip_duration
+        if total_duration >= required_duration:
+            break
+
+    logger.success(f"generated {len(video_paths)} custom videos via {endpoint_name}")
+    _persist_material_sources(task_id, material_sources)
+    return video_paths
+
+
+def _download_videos_runway_on_demand(
+    *,
+    task_id: str,
+    search_terms: List[str],
+    video_aspect: VideoAspect,
+    audio_duration: float,
+    max_clip_duration: int,
+    material_directory: str,
+) -> List[str]:
+    """Generate one Runway clip per segment, stopping once the narration is covered."""
+    video_paths: List[str] = []
+    material_sources: list[dict[str, Any]] = []
+    required_duration = float(audio_duration)
+    if not math.isfinite(required_duration) or required_duration <= 0:
+        _persist_material_sources(task_id, material_sources)
+        return video_paths
+
+    clip_duration = max(int(max_clip_duration), 1)
+    total_duration = 0.0
+    for search_term in search_terms:
+        term = str(search_term or "").strip()
+        if not term:
+            continue
+        url, remote_task_id, actual_duration = runway_video.generate_video(
+            term,
+            minimum_duration=clip_duration,
+            video_aspect=video_aspect,
+        )
+        saved_path = _save_generated_video_with_retry(url, material_directory, "runway")
+        if not saved_path:
+            _persist_material_sources(task_id, material_sources)
+            raise runway_video.RunwayError(
+                f"generated Runway video could not be downloaded: task_id={remote_task_id}"
+            )
+        video_paths.append(saved_path)
+        material_sources.append(
+            {
+                "provider": "runway",
+                "search_term": term,
+                "saved_path": saved_path,
+                "remote_task_id": remote_task_id,
+            }
+        )
+        total_duration += max(float(actual_duration), 0.0)
+        if total_duration >= required_duration:
+            break
+
+    logger.success(f"generated {len(video_paths)} Runway videos")
     _persist_material_sources(task_id, material_sources)
     return video_paths
 

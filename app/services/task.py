@@ -115,7 +115,7 @@ _SUPPORTED_VIDEO_SOURCES = frozenset({
     "pexels", "pixabay", "coverr", "aigei", "local", "wavespeed",
     "volcengine_seedance", "ofox", "metaso_minimax", "muapi", "useapi",
     "loomloom", "openai_image", "codex_image", "useapi_image", "infistar",
-    "jalapeno", "modelflare", "hiapi",
+    "jalapeno", "modelflare", "hiapi", "runway",
 })
 
 
@@ -1728,7 +1728,11 @@ def _run_pipeline(
         # narration and material steps.
         return _mark_task_failed(task_id, "preflight", "video_aspect cannot be null")
 
-    if stop_at in {"materials", "video"} and params.video_source not in _SUPPORTED_VIDEO_SOURCES:
+    if (
+        stop_at in {"materials", "video"}
+        and params.video_source not in _SUPPORTED_VIDEO_SOURCES
+        and not str(params.video_source or "").startswith("custom:")
+    ):
         return _mark_task_failed(
             task_id, "preflight", f"unsupported video source: {params.video_source!r}"
         )

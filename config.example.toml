@@ -11,6 +11,16 @@ log_level = "DEBUG"
 listen_host = "0.0.0.0"
 listen_port = 8080
 
+# Custom OpenAI-compatible video endpoints (optional). Each entry appears in the
+# WebUI Video Source list as "Custom: <name>". Configure them here or in the WebUI.
+# 自定义 OpenAI 兼容视频接口（可选）。每项会在 WebUI 视频来源中显示为 "Custom: <name>"。
+# [[custom_video_endpoints]]
+# name = "my-video-api"
+# base_url = "https://api.example.com/v1"   # POST {base_url}/videos, GET {base_url}/videos/{id}
+# api_key = ""
+# model = "my-video-model"
+# format = "openai_compatible"
+
 [diagnostics]
 # Optional override for the top-level log_level, shared by API, CLI and WebUI.
 # log_level = "INFO"
@@ -159,6 +169,12 @@ volcengine_seedance_max_duration = 12
 volcengine_seedance_poll_interval = 5
 volcengine_seedance_run_timeout = 1800
 volcengine_seedance_watermark = false
+
+# Runway (https://dev.runway.com) native text-to-video. Generation is billed per clip.
+# Leave runway_api_key empty to use the RUNWAYML_API_SECRET environment variable.
+runway_api_key = ""
+runway_base_url = "https://api.dev.runwayml.com"
+runway_model = "gen4.5"
 
 # OFox (https://ofox.ai) exposes multiple text-to-video models (Seedance, Wan,
 # and more) behind one API key using an asynchronous /v1/videos API.
